@@ -227,7 +227,7 @@ mientras ABIERTOS no esté vacío:
 const cv=document.getElementById('cv'),fig=document.getElementById('fig'),ctx=cv.getContext('2d');
 const $=id=>document.getElementById(id);
 const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
-let manual=false,wallTool=false,note='',W=12,H=8,walls,start,goal,search=null,timer=null,done=false;
+let flash=null,flashT=0,manual=false,wallTool=false,note='',W=12,H=8,walls,start,goal,search=null,timer=null,done=false;
 
 function setSize(s){
   [W,H]=s.split('x').map(Number);
@@ -380,7 +380,7 @@ function draw(){
       ctx.stroke();ctx.restore();
       ctx.strokeStyle='#4a5550';ctx.lineWidth=1;ctx.strokeRect(x+0.5,y+0.5,z-1,z-1);
     }
-    if(s&&i===s.current&&!s.finished){ctx.strokeStyle='#ffffff';ctx.lineWidth=gap;ctx.strokeRect(x-gap/2,y-gap/2,z+gap,z+gap)}
+    if(s&&i===s.current&&!s.finished&&!flash){ctx.strokeStyle='#ffffff';ctx.lineWidth=gap;ctx.strokeRect(x-gap/2,y-gap/2,z+gap,z+gap)}
     ctx.fillStyle=tc;
     if(isA||isB){
       ctx.font='600 '+Math.round(cs*0.4)+'px '+SANS;ctx.textAlign='center';ctx.textBaseline='middle';
@@ -393,6 +393,13 @@ function draw(){
       ctx.fillText(s.g[i]+s.h[i],x+z/2,y+z*0.64);
     }
   }
+  if(flash&&s===flash.s){
+    const lw=Math.max(3,gap*1.4);ctx.lineWidth=lw;
+    const box=(i,c)=>{const x=(i%W)*cs,y=((i/W)|0)*cs;ctx.strokeStyle=c;ctx.strokeRect(x+lw/2,y+lw/2,cs-lw,cs-lw)};
+    {const i=flash.bad,x=(i%W)*cs+gap/2,y=((i/W)|0)*cs+gap/2,z=cs-gap;ctx.fillStyle='rgba(255,70,85,.3)';ctx.fillRect(x,y,z,z)}
+    box(flash.bad,'#ff4655');
+    flash.good.forEach(i=>box(i,'#ffffff'));
+  }
 }
 
 let drag=null,paint=0,lastCell=-1;
@@ -403,14 +410,19 @@ function cellAt(e){
 }
 fig.addEventListener('pointerdown',e=>{
   const c=cellAt(e);if(!c)return;
-  fig.setPointerCapture(e.pointerId);
+  try{fig.setPointerCapture(e.pointerId)}catch(_){}
   const ci=c.y*W+c.x;
   if(manual&&!wallTool&&search&&!search.finished&&search.inOpen[ci]){
     stop();
-    const b=search.open[bestIdx(search)],fb=search.g[b]+search.h[b],fc=search.g[ci]+search.h[ci];
-    note=fc>fb?'Ojo: había una celda con f menor ('+fb+'). A* real habría elegido esa.':
-      fc===fb&&search.h[ci]>search.h[b]?'Empate en f: A* elige la de menor h ('+search.h[b]+').':'';
-    step(search,ci);draw();stats();note='';return;
+    const S=search,b=S.open[bestIdx(S)],fb=S.g[b]+S.h[b],hb=S.h[b],fc=S.g[ci]+S.h[ci];
+    if(fc!==fb||S.h[ci]!==hb){
+      const good=S.open.filter(i=>S.g[i]+S.h[i]===fb&&S.h[i]===hb);
+      note=fc>fb?'Esa no: tiene f = '+fc+', pero hay una con f = '+fb+'. Es la marcada en blanco.':
+        'Esa no: empata en f = '+fb+', pero A* elige la de menor h ('+hb+'). Es la marcada en blanco.';
+      flash={s:S,bad:ci,good};clearTimeout(flashT);flashT=setTimeout(()=>{flash=null;draw()},1800);
+      draw();stats();note='';return;
+    }
+    flash=null;step(S,ci);draw();stats();return;
   }
   if(c.x===start.x&&c.y===start.y)drag='A';
   else if(c.x===goal.x&&c.y===goal.y)drag='B';
@@ -477,7 +489,7 @@ function setTool(w){
 function setMode(m){
   manual=m;$('mAuto').setAttribute('aria-pressed',!m);$('mMan').setAttribute('aria-pressed',m);$('pAuto').setAttribute('aria-pressed',!m);$('pMan').setAttribute('aria-pressed',m);
   $('toolRow').hidden=!m;$('pWall').hidden=!m;$('liveRow').hidden=m;setTool(false);
-  $('modeHint').textContent=m?'Tú eliges qué celda verde evaluar con un clic. Llegas al evaluar B.':
+  $('modeHint').textContent=m?'Tú eliges qué celda verde evaluar con un clic. Si no es la que A* elegiría, te avisa y te marca la correcta. Llegas al evaluar B.':
     'A* elige solo. Avanza con Paso ▶ o Animar. Clic en la cuadrícula: poner o quitar muros; arrastra A o B para moverlos.';
   live();
 }
