@@ -47,6 +47,11 @@ button[aria-pressed=true]{background:var(--em);color:#03140c;border-color:var(--
 label.chk{display:flex;gap:10px;align-items:center;min-height:38px;font-size:15px;cursor:pointer}
 label.chk input{width:18px;height:18px;accent-color:var(--em)}
 input[type=range]{width:100%;accent-color:var(--em)}
+.cost{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center}
+.cost button{padding:0;font-size:20px}
+.cost input{width:100%;height:44px;text-align:center;font:700 18px Inter,system-ui,sans-serif;color:var(--ink);background:#141917;border:1px solid var(--line);border-radius:10px;-moz-appearance:textfield}
+.cost input::-webkit-inner-spin-button,.cost input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.presets{display:flex;gap:6px;margin-top:8px}.presets button{flex:1;min-height:36px;padding:0;font-size:14px}
 .stats{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;margin:0}
 .stats dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--em)}
 .stats dt{color:var(--mute)}
@@ -157,7 +162,15 @@ body.pres .msg{text-align:center;margin:8px 0 0}
       </div>
       <div class="box">
         <h3>Opciones</h3>
-        <label class="chk"><input type="checkbox" id="diag" checked> Movimiento diagonal (costo 14)</label>
+        <label class="small lab" for="straight" style="margin-top:0">Costo de un paso recto</label>
+        <div class="cost">
+          <button id="cMinus" aria-label="Bajar costo">−</button>
+          <input type="number" id="straight" min="1" max="100" value="10" inputmode="numeric">
+          <button id="cPlus" aria-label="Subir costo">+</button>
+        </div>
+        <div class="presets"><button data-c="1">1</button><button data-c="5">5</button><button data-c="10">10</button><button data-c="20">20</button></div>
+        <p class="small hint">Diagonal = recto · √2 ≈ <b id="dCost" style="color:var(--em)">14</b></p>
+        <label class="chk"><input type="checkbox" id="diag" checked> <span>Movimiento diagonal (costo <span class="dTxt">14</span>)</span></label>
         <label class="chk"><input type="checkbox" id="corner"> No cortar esquinas</label>
         <label class="chk"><input type="checkbox" id="costs" checked> Mostrar costos g, h, f</label>
         <label class="chk" id="liveRow"><input type="checkbox" id="live"> Resolver al instante al editar</label>
@@ -196,7 +209,7 @@ body.pres .msg{text-align:center;margin:8px 0 0}
       <div><strong>Elegir<span>el mejor</span></strong><p>Avanza al abierto con la f más baja; si empatan, el de menor h.</p></div>
       <div><strong>Repetir<span>hasta llegar</span></strong><p>Al evaluar la meta, sigue los padres hacia atrás: ese es el camino más corto.</p></div>
     </div>
-    <p>Un paso recto cuesta 10 y uno diagonal 14 (≈ 10·√2), así se trabaja con enteros. La heurística es la distancia en la cuadrícula: <code>14·min(dx,dy) + 10·(max − min)</code>; sin diagonales, <code>10·(dx+dy)</code>.</p>
+    <p>Un paso recto cuesta <b class="sTxt">10</b> y uno diagonal <b class="dTxt">14</b> (≈ recto·√2, redondeado para trabajar con enteros); el costo recto se cambia en <i>Opciones</i>. La heurística es la distancia en la cuadrícula: <code><span class="dTxt">14</span>·min(dx,dy) + <span class="sTxt">10</span>·(max − min)</code>; sin diagonales, <code><span class="sTxt">10</span>·(dx+dy)</code>.</p>
     <p class="small">En las celdas: g arriba a la izquierda, h arriba a la derecha y f al centro (se muestran si las celdas son lo bastante grandes). Atajos: <kbd>Espacio</kbd> animar, <kbd>→</kbd> o <kbd>N</kbd> paso adelante, <kbd>←</kbd> o <kbd>B</kbd> paso atrás, <kbd>R</kbd> limpiar búsqueda, <kbd>F</kbd> pantalla completa.</p>
   </div>
   <div>
@@ -240,10 +253,18 @@ function setSize(s){
   resize();live();
 }
 
+let SC=10,DC=14;
+function setCost(v){
+  v=Math.max(1,Math.min(100,Math.round(+v)||10));
+  SC=v;DC=Math.round(v*Math.SQRT2);
+  $('straight').value=v;$('dCost').textContent=DC;
+  document.querySelectorAll('.sTxt').forEach(e=>e.textContent=SC);
+  document.querySelectorAll('.dTxt').forEach(e=>e.textContent=DC);
+}
 const dist=(ax,ay,bx,by)=>{
   const dx=Math.abs(ax-bx),dy=Math.abs(ay-by);
-  if(!$('diag').checked)return 10*(dx+dy);
-  return dx>dy?14*dy+10*(dx-dy):14*dx+10*(dy-dx);
+  if(!$('diag').checked)return SC*(dx+dy);
+  return dx>dy?DC*dy+SC*(dx-dy):DC*dx+SC*(dy-dx);
 };
 
 function newSearch(){
@@ -505,6 +526,10 @@ $('bClear').onclick=()=>{walls=new Uint8Array(W*H);live()};
 $('size').onchange=e=>setSize(e.target.value);
 ['live','diag','corner'].forEach(id=>$(id).onchange=live);
 $('costs').onchange=draw;
+const applyCost=v=>{setCost(v);live()};
+$('straight').onchange=e=>applyCost(e.target.value);
+$('cMinus').onclick=()=>applyCost(SC-1);$('cPlus').onclick=()=>applyCost(SC+1);
+document.querySelectorAll('.presets button').forEach(b=>b.onclick=()=>applyCost(b.dataset.c));
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea'))return;
   if(e.key===' '){e.preventDefault();animate()}
