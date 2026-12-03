@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Búsqueda A*</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* VOICE: la misma presentación de clase (PDF "Algoritmos A* y IDA*"): oscura, sobria, con brillo verde.
+   IDEA: una diapositiva viva: el tablero A* es la figura y brilla como la red de nodos del PDF.
+   PICTURE: el tablero grande; abiertos en esmeralda, cerrados en verde profundo, ruta en blanco menta.
+   COLOUR and TYPE: negro #0a0c0b, esmeralda #19d38a, tinta #f2f5f3; Inter bold + Instrument Serif itálica.
+   LAYOUT: título + subtítulo itálico, tablero + columna de tarjetas, explicación en tarjetas tipo diapositiva. */
+:root{color-scheme:dark;--bg:#0a0c0b;--ink:#f2f5f3;--mute:#9aa6a0;--line:rgba(255,255,255,.09);--panel:rgba(255,255,255,.035);
+--em:#19d38a;--em2:#0fa968;--glow:rgba(25,211,138,.35);
+--open:#19d38a;--closed:#0d4a33;--ab:#eafff5;--wall:#000;--cell:#1a201d;--grid:#0a0c0b}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;
+background:radial-gradient(900px 500px at 15% -10%,rgba(25,211,138,.16),transparent 60%),radial-gradient(800px 600px at 110% 110%,rgba(25,211,138,.14),transparent 60%),var(--bg);position:relative}
+.net{position:absolute;pointer-events:none;opacity:.55;z-index:0}
+.net line{stroke:#19d38a;stroke-opacity:.35;stroke-width:1}.net circle{fill:#19d38a}
+.band,.foot{position:relative;z-index:1}
+.band{padding:clamp(22px,3vw,44px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font-size:clamp(34px,4.4vw,52px);line-height:1.05;font-weight:700;margin:0;letter-spacing:-.02em;text-wrap:balance}
+.sub{font:italic clamp(26px,3.2vw,38px)/1.1 "Instrument Serif",Georgia,serif;color:#c9d3ce;margin:2px 0 14px}
+h2{font-size:28px;line-height:1.1;font-weight:700;margin:0;letter-spacing:-.01em}
+h2+.sub{font-size:26px;margin-bottom:14px}
+.accent{display:block;width:150px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--em));margin:0 0 14px}
+.lede{color:#c9d3ce;margin:0 0 22px;max-width:70ch}
+.lede b{color:var(--em)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px;align-items:start}
+.fig{position:relative;width:100%;border-radius:14px;overflow:hidden;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px var(--line)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.side{display:grid;gap:14px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;backdrop-filter:blur(4px)}
+.box h3{font-size:17px;margin:0 0 12px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button,select{font:500 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}
+select{border-radius:10px;height:44px;-webkit-appearance:none;appearance:none;padding-right:40px;
+background:#141917 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2319d38a' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 16px center}
+button:hover{border-color:rgba(25,211,138,.5)}
+button.main{background:linear-gradient(180deg,#22e095,#0fa968);border-color:transparent;color:#03140c;font-weight:700;}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--em);outline-offset:2px}
+button[aria-pressed=true]{background:var(--em);color:#03140c;border-color:var(--em);font-weight:700}
+label.chk{display:flex;gap:10px;align-items:center;min-height:38px;font-size:15px;cursor:pointer}
+label.chk input{width:18px;height:18px;accent-color:var(--em)}
+input[type=range]{width:100%;accent-color:var(--em)}
+.stats{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;margin:0}
+.stats dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--em)}
+.stats dt{color:var(--mute)}
+.msg{font-size:15px;margin:12px 0 0;min-height:1.6em;color:#c9d3ce}
+.legend{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:15px}
+.legend i{display:inline-block;width:18px;height:18px;border:1px solid rgba(255,255,255,.18);vertical-align:-4px;margin-right:10px;border-radius:5px}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:32px}
+.explain p,.explain li{max-width:66ch;color:#c9d3ce}
+.explain b{color:var(--ink)}
+.steps{display:grid;gap:12px;margin:18px 0}
+.steps div{display:grid;grid-template-columns:120px 1fr;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px}
+.steps strong{font-size:17px;line-height:1.25}.steps strong span{display:block;color:var(--mute);font-weight:500}
+.steps p{margin:0;font-size:15px}
+.formula{font-size:clamp(26px,3vw,36px);font-weight:700;letter-spacing:-.01em;margin:6px 0 4px;color:#e9eeeb}
+pre{overflow-x:auto;background:rgba(0,0,0,.45);border:1px solid var(--line);padding:16px;border-radius:14px;font-size:13.5px;line-height:1.55;color:#d6e3dc}
+code{color:var(--em)}
+kbd{font:12.5px ui-monospace,monospace;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:1px 6px;color:var(--ink)}
+.small{font-size:14px;color:var(--mute)}
+[hidden]{display:none!important}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.35)}
+.seg button{border:0;min-height:40px;padding:0 8px;background:transparent;border-radius:8px}
+.seg button[aria-pressed=true]{background:var(--em);color:#03140c}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid3 button{padding:0 6px}
+.wide{width:100%;margin-top:8px}
+#size{width:100%}
+.hint{margin:10px 0 0}.lab{display:block;margin:14px 0 6px}
+.top{display:flex;justify-content:flex-end;margin-bottom:10px}
+.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px max(4vw,16px) 28px;max-width:1320px;margin:0 auto;font-size:13px;font-weight:500;color:#c9d3ce;text-transform:uppercase}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}}
+@media(max-width:520px){.steps div{grid-template-columns:1fr;gap:4px}}
+body.pres h1,body.pres .sub,body.pres .accent,body.pres .lede,body.pres .side,body.pres .explain,body.pres .top,body.pres .foot,body.pres .net{display:none}
+body.pres .band{max-width:none;padding:76px 2vw 8px}
+body.pres .wrap{display:block;width:100%}
+body.pres .fig{width:min(96vw,calc((100vh - 130px) * var(--ar,1.5)));margin:0 auto}
+.pbar{display:none;position:fixed;top:0;left:0;right:0;z-index:5;gap:8px;padding:10px max(2vw,10px);background:rgba(10,12,11,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center;justify-content:center}
+.pbar .sp{flex:1 1 0;display:flex}
+.pseg{display:inline-grid;width:auto}.pseg button{min-height:36px;padding:0 14px}
+body.pres .pbar{display:flex}
+body.pres .msg{text-align:center;margin:8px 0 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="pbar" role="toolbar" aria-label="Controles de pasos">
+  <span class="sp"><span class="seg pseg" role="group" aria-label="Modo"><button id="pAuto" aria-pressed="true">Automático</button><button id="pMan" aria-pressed="false">Manual</button></span></span><button id="pBack">◀ Atrás</button><button id="pStep" class="main">Paso ▶</button><button id="pAnim">Animar</button><button id="pReset">Limpiar</button><button id="pWall" aria-pressed="false" hidden>Poner muros</button>
+  <span class="sp" style="display:flex;justify-content:flex-end"><button id="bExit" aria-label="Salir de pantalla completa">✕ Salir (Esc)</button></span>
+</div>
+<svg class="net" style="top:0;right:0;width:min(46vw,520px);height:300px" viewBox="0 0 520 300" aria-hidden="true">
+<g><line x1="520" y1="20" x2="430" y2="70"/><line x1="430" y1="70" x2="360" y2="10"/><line x1="430" y1="70" x2="470" y2="160"/><line x1="470" y1="160" x2="520" y2="210"/><line x1="470" y1="160" x2="380" y2="190"/><line x1="380" y1="190" x2="430" y2="70"/><line x1="360" y1="10" x2="280" y2="40"/><line x1="380" y1="190" x2="330" y2="280"/><line x1="470" y1="160" x2="500" y2="290"/></g>
+<g><circle cx="430" cy="70" r="3.5"/><circle cx="360" cy="10" r="3"/><circle cx="470" cy="160" r="3.5"/><circle cx="380" cy="190" r="3"/><circle cx="280" cy="40" r="2.5"/><circle cx="330" cy="280" r="2.5"/></g></svg>
+<svg class="net" style="bottom:0;left:0;width:min(40vw,420px);height:260px" viewBox="0 0 420 260" aria-hidden="true">
+<g><line x1="0" y1="80" x2="70" y2="140"/><line x1="70" y1="140" x2="20" y2="230"/><line x1="70" y1="140" x2="160" y2="200"/><line x1="160" y1="200" x2="120" y2="260"/><line x1="20" y1="230" x2="120" y2="260"/><line x1="160" y1="200" x2="260" y2="250"/><line x1="0" y1="180" x2="70" y2="140"/></g>
+<g><circle cx="70" cy="140" r="3.5"/><circle cx="20" cy="230" r="3"/><circle cx="160" cy="200" r="3.5"/><circle cx="0" cy="180" r="2.5"/></g></svg>
+<div class="band">
+  <h1>Algoritmo A*</h1>
+  <p class="sub">Encuéntralo paso a paso</p>
+  <span class="accent"></span>
+  <p class="lede">Arrastra <b>A</b> (inicio) o <b>B</b> (destino), y dibuja muros con clic o con el dedo. Luego avanza con <i>Paso ▶</i> o <i>Animar</i>, o cambia a modo <i>Manual</i> para elegir tú cada nodo.</p>
+  <div class="wrap">
+    <div>
+      <div class="top"><button id="bFull">⛶ Pantalla completa</button></div>
+      <div class="fig" id="fig"><canvas id="cv"></canvas></div>
+      <p class="msg" id="msg" aria-live="polite"></p>
+    </div>
+    <div class="side">
+      <div class="box">
+        <h3>Modo</h3>
+        <div class="seg" role="group" aria-label="Modo">
+          <button id="mAuto" aria-pressed="true">Automático</button>
+          <button id="mMan" aria-pressed="false">Manual</button>
+        </div>
+        <p class="small hint" id="modeHint"></p>
+        <div id="toolRow" hidden>
+          <p class="small lab">Al hacer clic en la cuadrícula:</p>
+          <div class="seg" role="group" aria-label="Herramienta">
+            <button id="tEval" aria-pressed="true">Evaluar nodo</button>
+            <button id="tWall" aria-pressed="false">Poner muros</button>
+          </div>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Pasos</h3>
+        <div class="grid3">
+          <button id="bBack">◀ Atrás</button>
+          <button id="bStep">Paso ▶</button>
+          <button class="main" id="bAnim">Animar</button>
+        </div>
+        <button id="bReset" class="wide">Reiniciar búsqueda</button>
+        <label class="small lab" for="speed">Velocidad de animación</label>
+        <input type="range" id="speed" min="0" max="100" value="70">
+      </div>
+      <div class="box">
+        <h3>Tablero</h3>
+        <select id="size" aria-label="Tamaño de la cuadrícula">
+          <option value="8x6">8 × 6</option>
+          <option value="12x8" selected>12 × 8</option>
+          <option value="20x12">20 × 12</option>
+          <option value="32x20">32 × 20</option>
+          <option value="48x30">48 × 30</option>
+          <option value="72x45">72 × 45</option>
+        </select>
+        <div class="grid3" style="margin-top:8px">
+          <button id="bRand">Aleatorio</button>
+          <button id="bMaze">Laberinto</button>
+          <button id="bClear">Sin muros</button>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Opciones</h3>
+        <label class="chk"><input type="checkbox" id="diag" checked> Movimiento diagonal (costo 14)</label>
+        <label class="chk"><input type="checkbox" id="corner"> No cortar esquinas</label>
+        <label class="chk"><input type="checkbox" id="costs" checked> Mostrar costos g, h, f</label>
+        <label class="chk" id="liveRow"><input type="checkbox" id="live"> Resolver al instante al editar</label>
+      </div>
+      <div class="box">
+        <h3>Resultado</h3>
+        <dl class="stats">
+          <dt>Nodos evaluados (cerrados)</dt><dd id="sClosed">0</dd>
+          <dt>Nodos en frontera (abiertos)</dt><dd id="sOpen">0</dd>
+          <dt>Pasos de la ruta</dt><dd id="sLen">–</dd>
+          <dt>Costo total g(B)</dt><dd id="sCost">–</dd>
+        </dl>
+      </div>
+      <div class="box">
+        <h3>Leyenda</h3>
+        <ul class="legend">
+          <li><i style="background:var(--ab)"></i>A: inicio · B: destino</li>
+          <li><i style="background:repeating-linear-gradient(135deg,#000 0 3px,#3a4540 3px 5px)"></i>Muro (no transitable)</li>
+          <li><i style="background:var(--open)"></i>Abierto: por evaluar</li>
+          <li><i style="background:var(--closed)"></i>Cerrado: ya evaluado</li>
+          <li><i style="background:var(--ab);border-radius:50%"></i>Ruta encontrada</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="band explain">
+  <div>
+    <h2>¿Cómo funciona?</h2>
+    <p class="sub">En 3 pasos</p>
+    <p class="formula">f(n) = g(n) + h(n)</p>
+    <p>Costo total = lo que ya caminé (<b>g</b>) + lo que creo que me falta (<b>h</b>). A* guarda una lista de <b>abiertos</b> (por explorar) y una de <b>cerrados</b> (ya evaluados), y repite:</p>
+    <div class="steps">
+      <div><strong>Mirar<span>opciones</span></strong><p>Calcula g, h y f para los vecinos del nodo actual.</p></div>
+      <div><strong>Elegir<span>el mejor</span></strong><p>Avanza al abierto con la f más baja; si empatan, el de menor h.</p></div>
+      <div><strong>Repetir<span>hasta llegar</span></strong><p>Al evaluar la meta, sigue los padres hacia atrás: ese es el camino más corto.</p></div>
+    </div>
+    <p>Un paso recto cuesta 10 y uno diagonal 14 (≈ 10·√2), así se trabaja con enteros. La heurística es la distancia en la cuadrícula: <code>14·min(dx,dy) + 10·(max − min)</code>; sin diagonales, <code>10·(dx+dy)</code>.</p>
+    <p class="small">En las celdas: g arriba a la izquierda, h arriba a la derecha y f al centro (se muestran si las celdas son lo bastante grandes). Atajos: <kbd>Espacio</kbd> animar, <kbd>→</kbd> o <kbd>N</kbd> paso adelante, <kbd>←</kbd> o <kbd>B</kbd> paso atrás, <kbd>R</kbd> limpiar búsqueda, <kbd>F</kbd> pantalla completa.</p>
+  </div>
+  <div>
+    <h2>Pseudocódigo</h2>
+    <p class="sub">El mismo algoritmo, en texto</p>
+<pre>ABIERTOS = {inicio};  CERRADOS = {}
+mientras ABIERTOS no esté vacío:
+    actual = nodo de ABIERTOS con menor f (empate: menor h)
+    mover actual de ABIERTOS a CERRADOS
+    si actual == destino:
+        reconstruir ruta siguiendo los padres
+        terminar
+    para cada vecino de actual:
+        si vecino es muro o está en CERRADOS: continuar
+        nuevoG = actual.g + distancia(actual, vecino)
+        si nuevoG &lt; vecino.g o vecino no está en ABIERTOS:
+            vecino.g = nuevoG
+            vecino.h = distancia(vecino, destino)
+            vecino.padre = actual
+            si vecino no está en ABIERTOS: agregarlo</pre>
+    <p class="small">Basado en la serie «A* Pathfinding», episodio 3, de Sebastian Lague (Unity/C#), adaptado a navegador.</p>
+  </div>
+</div>
+<div class="foot"><span>Algoritmo A*</span><span>Simulador interactivo</span></div>
+
+<script>
+{
+const cv=document.getElementById('cv'),fig=document.getElementById('fig'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+let manual=false,wallTool=false,note='',W=12,H=8,walls,start,goal,search=null,timer=null,done=false;
+
+function setSize(s){
+  [W,H]=s.split('x').map(Number);
+  walls=new Uint8Array(W*H);
+  start={x:Math.floor(W*0.15),y:Math.floor(H/2)};
+  goal={x:Math.floor(W*0.85),y:Math.floor(H/2)};
+  const mid=Math.floor(W/2);
+  for(let y=Math.floor(H*0.2);y<Math.ceil(H*0.8);y++)walls[y*W+mid]=1;
+  fig.style.aspectRatio=W+'/'+H;fig.style.setProperty('--ar',W/H);
+  resize();live();
+}
+
+const dist=(ax,ay,bx,by)=>{
+  const dx=Math.abs(ax-bx),dy=Math.abs(ay-by);
+  if(!$('diag').checked)return 10*(dx+dy);
+  return dx>dy?14*dy+10*(dx-dy):14*dx+10*(dy-dx);
+};
+
+function newSearch(){
+  const n=W*H;
+  const s={g:new Float64Array(n).fill(Infinity),h:new Float64Array(n),parent:new Int32Array(n).fill(-1),
+    open:[],inOpen:new Uint8Array(n),closed:new Uint8Array(n),nClosed:0,path:null,finished:false,current:-1,picks:[],auto:false};
+  const si=start.y*W+start.x;
+  s.g[si]=0;s.h[si]=dist(start.x,start.y,goal.x,goal.y);s.open.push(si);s.inOpen[si]=1;
+  return s;
+}
+
+function bestIdx(s){
+  let bi=0;
+  for(let i=1;i<s.open.length;i++){
+    const a=s.open[i],b=s.open[bi],fa=s.g[a]+s.h[a],fb=s.g[b]+s.h[b];
+    if(fa<fb||(fa===fb&&s.h[a]<s.h[b]))bi=i;
+  }
+  return bi;
+}
+function step(s,pick){
+  if(s.finished)return false;
+  if(!s.open.length){s.finished=true;s.current=-1;return false}
+  const bi=pick==null?bestIdx(s):s.open.indexOf(pick);
+  if(bi<0)return true;
+  const cur=s.open[bi];s.open.splice(bi,1);s.inOpen[cur]=0;s.closed[cur]=1;s.nClosed++;s.current=cur;s.picks.push(cur);
+  const gi=goal.y*W+goal.x;
+  if(cur===gi){
+    const p=[];let c=gi;while(c!==-1){p.push(c);c=s.parent[c]}
+    s.path=p.reverse();s.finished=true;return false;
+  }
+  const cx=cur%W,cy=(cur/W)|0,diag=$('diag').checked,noCorner=$('corner').checked;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(!dx&&!dy)continue;
+    if(dx&&dy&&!diag)continue;
+    const nx=cx+dx,ny=cy+dy;
+    if(nx<0||ny<0||nx>=W||ny>=H)continue;
+    const ni=ny*W+nx;
+    if(walls[ni]||s.closed[ni])continue;
+    if(dx&&dy&&noCorner&&(walls[cy*W+nx]||walls[ny*W+cx]))continue;
+    const ng=s.g[cur]+dist(cx,cy,nx,ny);
+    if(ng<s.g[ni]||!s.inOpen[ni]){
+      s.g[ni]=ng;s.h[ni]=dist(nx,ny,goal.x,goal.y);s.parent[ni]=cur;
+      if(!s.inOpen[ni]){s.open.push(ni);s.inOpen[ni]=1}
+    }
+  }
+  return true;
+}
+
+function stop(){clearTimeout(timer);timer=null;$('bAnim').textContent=$('pAnim').textContent='Animar'}
+function live(keep){
+  stop();
+  note='';
+  if(!manual&&$('live').checked){search=newSearch();while(step(search));search.auto=true}
+  else{
+    const picks=keep&&search&&!search.auto?search.picks:[];
+    search=newSearch();
+    for(const p of picks)if(search.inOpen[p]&&!search.finished)step(search,p);
+  }
+  draw();stats();
+}
+function animate(){
+  if(timer){stop();return}
+  if(!search||search.finished)search=newSearch();
+  $('bAnim').textContent=$('pAnim').textContent='Pausar';
+  const tick=()=>{
+    const v=+$('speed').value;
+    const per=v>90?Math.ceil((v-90)*0.6)+1:1;
+    let go=true;for(let i=0;i<per&&go;i++)go=step(search);
+    draw();stats();
+    if(go)timer=setTimeout(tick,v>90?16:Math.round(400*Math.pow(1-v/100,2))+10);else stop();
+  };
+  tick();
+}
+function stepOnce(){
+  stop();note='';
+  if(!search||search.auto)search=newSearch();
+  if(search.finished){note='La búsqueda ya terminó. Usa «Atrás» o «Limpiar».';stats();note='';return}
+  step(search);draw();stats();
+}
+function stepBack(){
+  stop();note='';
+  if(!search||!search.picks.length)return;
+  const picks=search.picks.slice(0,-1);
+  search=newSearch();
+  for(const p of picks)step(search,p);
+  draw();stats();
+}
+
+function stats(){
+  const s=search;
+  $('sClosed').textContent=s?s.nClosed:0;
+  $('sOpen').textContent=s?s.open.length:0;
+  const gi=goal.y*W+goal.x;
+  $('sLen').textContent=s&&s.path?s.path.length-1:'–';
+  $('sCost').textContent=s&&s.path?s.g[gi]:'–';
+  $('msg').textContent=note||(s.path?'Ruta encontrada.':s.finished?'No existe ruta: los muros bloquean el camino.':
+    manual?'Haz clic en una celda verde para evaluarla (la de menor f; si empatan, la de menor h).':
+    s.nClosed?'Buscando… sigue con Paso ▶ o Animar.':'Listo. Pulsa Paso ▶ o Animar para empezar.');
+}
+
+let dpr=1,cs=1;
+function resize(){
+  const r=fig.getBoundingClientRect();
+  dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+  cs=r.width/W;draw();
+}
+const ro=new ResizeObserver(resize);ro.observe(fig);
+
+function draw(){
+  if(!walls)return;
+  const c=k=>{probe.style.color='var('+k+')';return getComputedStyle(probe).color};
+  const col={open:c('--open'),closed:c('--closed'),ab:c('--ab'),cell:c('--cell')};
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const w=W*cs,h=H*cs,s=search,gap=Math.max(2,Math.round(cs*0.08));
+  const SANS='Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif';
+  ctx.fillStyle='#0a0c0b';ctx.fillRect(0,0,w,h);
+  const onPath=new Uint8Array(W*H);if(s&&s.path)s.path.forEach(p=>onPath[p]=1);
+  const showCosts=s&&$('costs').checked&&cs>=30;
+  const fBig=Math.round(cs*0.34),fSm=Math.round(cs*0.2);
+  for(let i=0;i<W*H;i++){
+    const x=(i%W)*cs+gap/2,y=((i/W)|0)*cs+gap/2,z=cs-gap;
+    const isA=i===start.y*W+start.x,isB=i===goal.y*W+goal.x;
+    let f=col.cell,tc='#f2f5f3';
+    if(walls[i])f='#000';
+    else if(isA||isB||onPath[i]){f=col.ab;tc='#03140c'}
+    else if(s&&s.closed[i]){f=col.closed;tc='#eafff5'}
+    else if(s&&s.inOpen[i]){f=col.open;tc='#03140c'}
+    ctx.fillStyle=f;ctx.fillRect(x,y,z,z);
+    if(walls[i]){
+      ctx.save();ctx.beginPath();ctx.rect(x,y,z,z);ctx.clip();
+      ctx.strokeStyle='#3a4540';ctx.lineWidth=Math.max(1.5,cs*0.05);ctx.beginPath();
+      const st=Math.max(6,cs/5);for(let k=-z;k<z;k+=st){ctx.moveTo(x+k,y+z);ctx.lineTo(x+k+z,y)}
+      ctx.stroke();ctx.restore();
+      ctx.strokeStyle='#4a5550';ctx.lineWidth=1;ctx.strokeRect(x+0.5,y+0.5,z-1,z-1);
+    }
+    if(s&&i===s.current&&!s.finished){ctx.strokeStyle='#ffffff';ctx.lineWidth=gap;ctx.strokeRect(x-gap/2,y-gap/2,z+gap,z+gap)}
+    ctx.fillStyle=tc;
+    if(isA||isB){
+      ctx.font='600 '+Math.round(cs*0.4)+'px '+SANS;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(isA?'A':'B',x+z/2,y+z/2);
+    }else if(showCosts&&!walls[i]&&(s.closed[i]||s.inOpen[i])){
+      ctx.font=fSm+'px '+SANS;ctx.textBaseline='top';
+      ctx.textAlign='left';ctx.fillText(s.g[i],x+z*0.1,y+z*0.1);
+      ctx.textAlign='right';ctx.fillText(s.h[i],x+z*0.9,y+z*0.1);
+      ctx.font='500 '+fBig+'px '+SANS;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(s.g[i]+s.h[i],x+z/2,y+z*0.64);
+    }
+  }
+}
+
+let drag=null,paint=0,lastCell=-1;
+function cellAt(e){
+  const r=fig.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/cs),y=Math.floor((e.clientY-r.top)/cs);
+  return x<0||y<0||x>=W||y>=H?null:{x,y};
+}
+fig.addEventListener('pointerdown',e=>{
+  const c=cellAt(e);if(!c)return;
+  fig.setPointerCapture(e.pointerId);
+  const ci=c.y*W+c.x;
+  if(manual&&!wallTool&&search&&!search.finished&&search.inOpen[ci]){
+    stop();
+    const b=search.open[bestIdx(search)],fb=search.g[b]+search.h[b],fc=search.g[ci]+search.h[ci];
+    note=fc>fb?'Ojo: había una celda con f menor ('+fb+'). A* real habría elegido esa.':
+      fc===fb&&search.h[ci]>search.h[b]?'Empate en f: A* elige la de menor h ('+search.h[b]+').':'';
+    step(search,ci);draw();stats();note='';return;
+  }
+  if(c.x===start.x&&c.y===start.y)drag='A';
+  else if(c.x===goal.x&&c.y===goal.y)drag='B';
+  else{drag='W';paint=walls[c.y*W+c.x]?0:1;applyPaint(c)}
+});
+fig.addEventListener('pointermove',e=>{
+  if(!drag)return;const c=cellAt(e);if(!c)return;
+  const i=c.y*W+c.x;if(i===lastCell)return;
+  if(drag==='W')applyPaint(c);
+  else{
+    const o=drag==='A'?goal:start;
+    if(walls[i]||(c.x===o.x&&c.y===o.y))return;
+    lastCell=i;
+    if(drag==='A')start=c;else goal=c;
+    live();
+  }
+});
+const end=()=>{drag=null;lastCell=-1};
+fig.addEventListener('pointerup',end);fig.addEventListener('pointercancel',end);
+function applyPaint(c){
+  const i=c.y*W+c.x;lastCell=i;
+  if((c.x===start.x&&c.y===start.y)||(c.x===goal.x&&c.y===goal.y))return;
+  if(walls[i]===paint)return;
+  walls[i]=paint;live(true);
+}
+
+function randomWalls(){
+  walls=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++)walls[i]=Math.random()<0.28?1:0;
+  walls[start.y*W+start.x]=0;walls[goal.y*W+goal.x]=0;live();
+}
+function maze(){
+  walls=new Uint8Array(W*H).fill(1);
+  const st=[[1,1]];walls[W+1]=0;
+  while(st.length){
+    const [x,y]=st[st.length-1];
+    const n=[[2,0],[-2,0],[0,2],[0,-2]].map(([a,b])=>[x+a,y+b,x+a/2,y+b/2])
+      .filter(([a,b])=>a>0&&b>0&&a<W-1&&b<H-1&&walls[b*W+a]);
+    if(!n.length){st.pop();continue}
+    const [a,b,mx,my]=n[Math.floor(Math.random()*n.length)];
+    walls[b*W+a]=0;walls[my*W+mx]=0;st.push([a,b]);
+  }
+  for(let i=0;i<W*H*0.04;i++)walls[Math.floor(Math.random()*W*H)]=0;
+  const snap=p=>{let best=null,bd=1e9;for(let i=0;i<W*H;i++)if(!walls[i]){const d=Math.abs(i%W-p.x)+Math.abs(((i/W)|0)-p.y);if(d<bd){bd=d;best={x:i%W,y:(i/W)|0}}}return best};
+  start=snap({x:1,y:1});goal=snap({x:W-2,y:H-2});live();
+}
+
+let realFs=false;
+function pres(on){
+  document.body.classList.toggle('pres',on);
+  if(on){try{const p=document.documentElement.requestFullscreen?.();realFs=!!p;p?.catch(()=>{realFs=false})}catch(e){realFs=false}}
+  else if(document.fullscreenElement){try{document.exitFullscreen()?.catch(()=>{})}catch(e){}}
+  resize();
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&realFs){realFs=false;if(document.body.classList.contains('pres'))pres(false)}});
+$('bFull').onclick=()=>pres(true);
+$('bExit').onclick=()=>pres(false);
+$('bAnim').onclick=$('pAnim').onclick=animate;
+$('bBack').onclick=$('pBack').onclick=stepBack;
+$('pStep').onclick=stepOnce;
+function setTool(w){
+  wallTool=w;$('tEval').setAttribute('aria-pressed',!w);$('tWall').setAttribute('aria-pressed',w);$('pWall').setAttribute('aria-pressed',w);
+}
+function setMode(m){
+  manual=m;$('mAuto').setAttribute('aria-pressed',!m);$('mMan').setAttribute('aria-pressed',m);$('pAuto').setAttribute('aria-pressed',!m);$('pMan').setAttribute('aria-pressed',m);
+  $('toolRow').hidden=!m;$('pWall').hidden=!m;$('liveRow').hidden=m;setTool(false);
+  $('modeHint').textContent=m?'Tú eliges qué celda verde evaluar con un clic. Llegas al evaluar B.':
+    'A* elige solo. Avanza con Paso ▶ o Animar. Clic en la cuadrícula: poner o quitar muros; arrastra A o B para moverlos.';
+  live();
+}
+$('mAuto').onclick=$('pAuto').onclick=()=>setMode(false);$('mMan').onclick=$('pMan').onclick=()=>setMode(true);
+$('tEval').onclick=()=>setTool(false);$('tWall').onclick=()=>setTool(true);
+$('pWall').onclick=()=>setTool(!wallTool);
+$('bStep').onclick=stepOnce;
+const reset=()=>{stop();note='';search=newSearch();draw();stats()};
+$('bReset').onclick=$('pReset').onclick=reset;
+$('bRand').onclick=randomWalls;
+$('bMaze').onclick=maze;
+$('bClear').onclick=()=>{walls=new Uint8Array(W*H);live()};
+$('size').onchange=e=>setSize(e.target.value);
+['live','diag','corner'].forEach(id=>$(id).onchange=live);
+$('costs').onchange=draw;
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,textarea'))return;
+  if(e.key===' '){e.preventDefault();animate()}
+  else if(e.key==='n'||e.key==='N'||e.key==='ArrowRight')stepOnce();
+  else if(e.key==='b'||e.key==='B'||e.key==='ArrowLeft')stepBack();
+  else if(e.key==='r'||e.key==='R')reset();
+  else if(e.key==='f'||e.key==='F')pres(!document.body.classList.contains('pres'));
+  else if(e.key==='Escape'&&document.body.classList.contains('pres'))pres(false);
+});
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+setSize('12x8');setMode(false);
+document.fonts&&document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>
